@@ -64,22 +64,6 @@ const handleAnalyze = async () => {
     })
 
     const data = await response.json()
-    console.log(JSON.stringify(data, null, 2))
-    alert(
-  "Interview Questions: " +
-  (data.interviewQuestions?.length || 0)
-)
-console.log(
-  "INTERVIEW QUESTIONS:",
-  data.interviewQuestions
-)
-    console.log("API Response:", data)
-    setAnalysis(data)
-  console.log("Analysis being stored:", data)
-console.log(
-  "Questions:",
-  data.interviewQuestions?.length
-)
     setAnalysis(data)
     setLoading(false)
     setMessage(

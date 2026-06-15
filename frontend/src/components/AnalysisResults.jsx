@@ -250,10 +250,7 @@ function AnalysisResults({
               )}
             </ul>
           </div>
-          <p>
-  Interview Questions Count:
-  {analysis.interviewQuestions?.length || 0}
-</p>
+          
 <div style={styles.suggestions}>
   <p style={styles.suggestionsTitle}>
     Interview Preparation
