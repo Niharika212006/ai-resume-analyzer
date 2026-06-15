@@ -83,6 +83,17 @@ Score Guidelines:
 - 60-69 = Average resume requiring improvements.
 - Below 60 = Weak resume with major gaps.
 
+Generate 5 interview questions relevant to:
+- Resume skills
+- Target job role
+- Job description
+
+For each question provide:
+- question
+- answer
+- whyAsked
+
+
 IMPORTANT:
 Do not write any explanation.
 Do not write any text before or after the JSON.
@@ -98,14 +109,23 @@ Return ONLY a JSON object.
     "matchingSkills": [],
     "missingSkills": [],
     "missingKeywords": [],
-    "suggestions": []
+    "suggestions": [],
+    "interviewQuestions": [
+    {{
+        "question": "",
+        "answer": "",
+        "whyAsked": ""
+    }}
+    ]
+
 }}
 
 Rules:
 - summary is REQUIRED.
 - summary must contain 2-3 professional sentences.
 - Do not leave summary empty.
-- Do not omit any field.
+-Every field shown in the JSON schema is mandatory.
+If any field is missing, the response is invalid.
 
 Requirements:
 - Provide 4-6 strengths.
@@ -115,6 +135,13 @@ Requirements:
 - potentialScore must be greater than atsScore.
 - ATS score should be realistic and consistent with the resume quality.
 - Every field in the JSON must be present.
+- interviewQuestions is REQUIRED.
+- Generate exactly 5 interview questions.
+- Each interview question must contain:
+  - question
+  - answer
+  - whyAsked
+- Do not leave interviewQuestions empty.
 
 Resume:
 
@@ -145,8 +172,20 @@ Job Description:
         end = result.rfind("}") + 1
 
         json_text = result[start:end]
-
+        print("RAW JSON:")
+        print(json_text)
         analysis = json.loads(json_text)
+        print("ANALYSIS KEYS:", analysis.keys())
+
+        if "interviewQuestions" in analysis:
+            print("QUESTIONS FOUND:", len(analysis["interviewQuestions"]))
+        else:
+            print("NO interviewQuestions FIELD")
+        print("ANALYSIS KEYS:", analysis.keys())
+
+        if "interviewQuestions" not in analysis:
+            analysis["interviewQuestions"] = []
+        print(analysis.get("interviewQuestions"))
 
         return analysis
 

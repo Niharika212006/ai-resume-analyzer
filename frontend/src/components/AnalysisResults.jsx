@@ -250,6 +250,65 @@ function AnalysisResults({
               )}
             </ul>
           </div>
+          <p>
+  Interview Questions Count:
+  {analysis.interviewQuestions?.length || 0}
+</p>
+<div style={styles.suggestions}>
+  <p style={styles.suggestionsTitle}>
+    Interview Preparation
+  </p>
+
+  {analysis.interviewQuestions?.length > 0 ? (
+    analysis.interviewQuestions.map(
+      (item, index) => (
+        <div
+          key={index}
+          style={{
+            marginTop: "15px",
+            padding: "15px",
+            borderRadius: "10px",
+            backgroundColor: "#f8fafc",
+            border: "1px solid #e2e8f0",
+          }}
+        >
+          <p>
+            <strong>
+              Question {index + 1}:
+            </strong>{" "}
+            {item.question}
+          </p>
+
+          <p
+            style={{
+              marginTop: "10px",
+            }}
+          >
+            <strong>
+              Suggested Answer:
+            </strong>{" "}
+            {item.answer}
+          </p>
+
+          <p
+            style={{
+              marginTop: "10px",
+            }}
+          >
+            <strong>
+              Why This Is Asked:
+            </strong>{" "}
+            {item.whyAsked}
+          </p>
+        </div>
+      )
+    )
+  ) : (
+    <p>
+      No interview questions generated.
+    </p>
+  )}
+</div>
 
           <div
             style={{
