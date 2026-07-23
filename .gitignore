@@ -1,0 +1,38 @@
+# Environment files
+backend/.env
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+venv/
+
+# Node.js
+node_modules/
+dist/
+build/
+
+# IDE
+.vscode/
+.idea/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+.allai/
+
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Environment
+backend/.env
+.env
+
+# Local workspace
+.allai/
