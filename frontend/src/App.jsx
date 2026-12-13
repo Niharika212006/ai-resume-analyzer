@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import Header from "./components/Header";
 import ResumeInput from "./components/ResumeInput";
 import AnalysisResults from "./components/AnalysisResults";
@@ -7,6 +7,12 @@ import pdfjsWorker from 'pdfjs-dist/build/pdf.worker.min.mjs?url'
 import mammoth from "mammoth"
 import { jsPDF } from "jspdf"
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker
+
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || 'https://ai-resume-analyzer-fvm4.onrender.com'
+).replace(/\/+$/, '')
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const KEYWORDS = [
   'machine learning',
   'artificial intelligence',
@@ -39,6 +45,11 @@ function App() {
   const [jobRole, setJobRole] = useState('Software Engineer')
   const [loading, setLoading] = useState(false)
 
+  useEffect(() => {
+    // Trigger Render cold-start wake-up early while the user prepares their resume.
+    fetch(`${API_BASE_URL}/`).catch(() => {})
+  }, [])
+
 const handleAnalyze = async () => {
   if (!resumeText.trim()) {
     setMessage('Please paste your resume content first.')
@@ -47,32 +58,71 @@ const handleAnalyze = async () => {
   }
   setLoading(true)
 
+  const maxAttempts = 5
+  const retryDelayMs = 8000
+
   try {
-    setMessage('Analyzing resume...')
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      setMessage(
+        attempt === 1
+          ? 'Analyzing resume...'
+          : `Waking up backend server (attempt ${attempt}/${maxAttempts})...`
+      )
 
-    const response = await fetch(
-  'https://ai-resume-analyzer-fvm4.onrender.com/analyze', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        resumeText: resumeText,
-        jobRole: jobRole,
-        jobDescription: jobDescription,
-      }),
-    })
+      let response
+      try {
+        response = await fetch(`${API_BASE_URL}/analyze`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            resumeText: resumeText,
+            jobRole: jobRole,
+            jobDescription: jobDescription,
+          }),
+        })
+      } catch (networkErr) {
+        if (attempt < maxAttempts) {
+          await sleep(retryDelayMs)
+          continue
+        }
+        throw networkErr
+      }
 
-    const data = await response.json()
-    setAnalysis(data)
-    setLoading(false)
-    setMessage(
-      'Resume analysis complete. Review the score and suggestions below.'
-    )
+      if ((response.status === 502 || response.status === 503) && attempt < maxAttempts) {
+        await sleep(retryDelayMs)
+        continue
+      }
+
+      let data = null
+      try {
+        data = await response.json()
+      } catch {
+        data = null
+      }
+
+      if (!response.ok || data?.error) {
+        setAnalysis(null)
+        setMessage(
+          data?.error
+            ? `Analysis failed: ${data.error}`
+            : `Backend error (HTTP ${response.status}). Please try again.`
+        )
+        return
+      }
+
+      setAnalysis(data)
+      setMessage(
+        'Resume analysis complete. Review the score and suggestions below.'
+      )
+      return
+    }
   } catch (error) {
     console.error(error)
-    setMessage('Failed to connect to backend.')
+    setMessage('Failed to connect to backend. The server may still be waking up—please try again in a few seconds.')
     setAnalysis(null)
+  } finally {
     setLoading(false)
   }
 }
@@ -80,8 +130,8 @@ const handleAnalyze = async () => {
 
 const handleFile = async (event) => {
   const file = event.target.files?.[0]
-  console.log(file.type)
   if (!file) return
+  console.log(file.type)
   if (file.type === 'application/pdf') {
     const arrayBuffer = await file.arrayBuffer()
 
@@ -348,6 +398,7 @@ window.downloadReport = downloadReport
   setAnalysis={setAnalysis}
   handleFile={handleFile}
   handleAnalyze={handleAnalyze}
+  loading={loading}
   message={message}
   styles={styles}
 /><main style={styles.main}>

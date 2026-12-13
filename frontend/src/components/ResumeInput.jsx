@@ -4,6 +4,7 @@ function ResumeInput({
   setAnalysis,
   handleFile,
   handleAnalyze,
+  loading,
   message,
   styles,
 }) {
@@ -33,8 +34,8 @@ function ResumeInput({
         onChange={handleFile}
       />
 
-      <button onClick={handleAnalyze}>
-        Analyze Resume
+      <button onClick={handleAnalyze} disabled={loading}>
+        {loading ? "Analyzing..." : "Analyze Resume"}
       </button>
 
       <p style={styles.message}>{message}</p>

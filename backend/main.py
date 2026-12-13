@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from dotenv import load_dotenv
 from groq import Groq
@@ -22,7 +23,79 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+gemini_api_key = os.getenv("GEMINI_API_KEY")
+if gemini_api_key:
+    genai.configure(api_key=gemini_api_key)
+
+DEFAULT_GROQ_MODELS = [
+    "openai/gpt-oss-120b",
+    "qwen/qwen3.8-27b",
+    "openai/gpt-oss-20b",
+]
+
+
+def _get_groq_models() -> list[str]:
+    """Return ordered list of Groq models to try, honoring GROQ_MODEL env override."""
+    env_model = os.getenv("GROQ_MODEL", "").strip()
+    models = [env_model] if env_model else []
+    for model_name in DEFAULT_GROQ_MODELS:
+        if model_name not in models:
+            models.append(model_name)
+    return models
+
+
+def _call_llm(prompt: str) -> str:
+    """Call Groq with active production models, falling back across models and Gemini if configured."""
+    groq_api_key = os.getenv("GROQ_API_KEY")
+    last_error = None
+
+    if groq_api_key:
+        client = Groq(api_key=groq_api_key)
+        for model_name in _get_groq_models():
+            try:
+                response = client.chat.completions.create(
+                    model=model_name,
+                    messages=[{"role": "user", "content": prompt}],
+                )
+                content = response.choices[0].message.content
+                if content:
+                    return content
+            except Exception as exc:
+                last_error = exc
+                err_text = str(exc).lower()
+                # Try next model when a model is retired/unavailable or not found
+                if "model_not_found" in err_text or "404" in err_text or "decommissioned" in err_text or "not exist" in err_text:
+                    continue
+                raise
+
+    if gemini_api_key:
+        for gemini_model_name in ("gemini-2.5-flash", "gemini-2.0-flash"):
+            try:
+                model = genai.GenerativeModel(gemini_model_name)
+                response = model.generate_content(prompt)
+                if getattr(response, "text", None):
+                    return response.text
+            except Exception as exc:
+                last_error = exc
+                continue
+
+    if last_error:
+        raise last_error
+    raise RuntimeError("No AI provider API key configured (GROQ_API_KEY or GEMINI_API_KEY).")
+
+
+def _parse_analysis_json(raw_text: str) -> dict:
+    """Extract and parse the JSON object returned by the LLM."""
+    cleaned = raw_text.replace("```json", "").replace("```", "").strip()
+    start = cleaned.find("{")
+    end = cleaned.rfind("}") + 1
+    if start == -1 or end <= start:
+        raise ValueError("AI response did not contain a valid JSON object.")
+    json_text = cleaned[start:end]
+    analysis = json.loads(json_text)
+    if "interviewQuestions" not in analysis:
+        analysis["interviewQuestions"] = []
+    return analysis
 
 
 class ResumeRequest(BaseModel):
@@ -38,10 +111,6 @@ def home():
 @app.post("/analyze")
 def analyze_resume(data: ResumeRequest):
     try:
-        client = Groq(
-            api_key=os.getenv("GROQ_API_KEY")
-        )
-
         prompt = f"""
 You are an expert ATS (Applicant Tracking System) resume reviewer used by top tech companies.
 Target Job Role: {data.jobRole}
@@ -152,53 +221,21 @@ Job Description:
 {data.jobDescription}
 """
 
-        response = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
-            messages=[
-                {
-                    "role": "user",
-                    "content": prompt
-                }
-            ]
-        )
-
-        result = response.choices[0].message.content
-
-        result = result.replace("```json", "")
-        result = result.replace("```", "")
-        result = result.strip()
-
-        start = result.find("{")
-        end = result.rfind("}") + 1
-
-        json_text = result[start:end]
-        print("RAW JSON:")
-        print(json_text)
-        analysis = json.loads(json_text)
-        print("ANALYSIS KEYS:", analysis.keys())
-
-        if "interviewQuestions" in analysis:
-            print("QUESTIONS FOUND:", len(analysis["interviewQuestions"]))
-        else:
-            print("NO interviewQuestions FIELD")
-        print("ANALYSIS KEYS:", analysis.keys())
-
-        if "interviewQuestions" not in analysis:
-            analysis["interviewQuestions"] = []
-        print(analysis.get("interviewQuestions"))
-
+        result = _call_llm(prompt)
+        analysis = _parse_analysis_json(result)
         return analysis
 
     except Exception as e:
-        return {
-            "error": str(e)
-        }
+        return JSONResponse(
+            status_code=502,
+            content={"error": str(e)}
+        )
 
 
 @app.get("/test-gemini")
 def test_gemini():
     try:
-        model = genai.GenerativeModel("gemini-2.0-flash")
+        model = genai.GenerativeModel("gemini-2.5-flash")
 
         response = model.generate_content(
             "Say hello to Niharika in one sentence."
@@ -209,51 +246,38 @@ def test_gemini():
         }
 
     except Exception as e:
-        return {
-            "error": str(e)
-        }
+        return JSONResponse(
+            status_code=502,
+            content={"error": str(e)}
+        )
 
 
 @app.get("/models")
 def list_models():
     try:
-        models = []
-
-        for model in genai.list_models():
-            models.append(model.name)
-
+        models = [model.name for model in genai.list_models()]
         return {
-            "models": models
+            "groq_models": _get_groq_models(),
+            "gemini_models": models,
         }
 
     except Exception as e:
-        return {
-            "error": str(e)
-        }
+        return JSONResponse(
+            status_code=502,
+            content={"error": str(e)}
+        )
 
 
 @app.get("/test-groq")
 def test_groq():
     try:
-        client = Groq(
-            api_key=os.getenv("GROQ_API_KEY")
-        )
-
-        response = client.chat.completions.create(
-            model="llama-3.3-70b-versatile",
-            messages=[
-                {
-                    "role": "user",
-                    "content": "Say hello to Niharika in one sentence."
-                }
-            ]
-        )
-
+        reply = _call_llm("Say hello to Niharika in one sentence.")
         return {
-            "response": response.choices[0].message.content
+            "response": reply
         }
 
     except Exception as e:
-        return {
-            "error": str(e)
-        }
+        return JSONResponse(
+            status_code=502,
+            content={"error": str(e)}
+        )
